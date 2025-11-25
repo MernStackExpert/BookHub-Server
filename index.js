@@ -1,10 +1,11 @@
 const express = require("express");
+require("dotenv").config();
 const cors = require("cors");
-const app = express();
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+
+const app = express();
 const port = process.env.PORT || 5000;
 
-// middle ware
 app.use(cors());
 app.use(express.json());
 
@@ -18,68 +19,97 @@ const client = new MongoClient(uri, {
   },
 });
 
-app.get("/", (req, res) => {
-  res.send("Hello World!");
-});
-
 async function run() {
   try {
-    await client.connect();
-
-    const db = client.db("book-hub");
-    const booksCollection = db.collection("books");
-    app.get("/books", async (req, res) => {
-      const email = req.query.email;
-
-      let query = {};
-      if (email) {
-        query = { email: email };
-      }
-
-      const result = await booksCollection
-        .find(query)
-        .sort({ createdAt: -1 }) // latest first
-        .toArray();
-
-      res.send(result);
-    });
-
-    app.get("/books/:id", async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) };
-      const result = await booksCollection.findOne(query);
-      res.send(result);
-    });
-
-    app.post("/books", async (req, res) => {
-      const data = req.body;
-      data.createdAt = new Date(); 
-      const result = await booksCollection.insertOne(data);
-      res.send(result);
-    });
-
-    app.delete("/books/:id", async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) };
-      const result = await booksCollection.deleteOne(query);
-      res.send(result);
-    });
-
-    // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
-  } finally {
-    // Ensures that the client will close when you finish/error
-    // await client.close();
+    if (!client.topology || !client.topology.isConnected()) {
+      await client.connect();
+    }
+    return client.db("book-hub");
+  } catch (error) {
+    console.log(error);
   }
 }
-run().catch(console.dir);
 
-app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
+app.get("/", async (req, res) => {
+  res.send("BookHub Server is Running on Vercel!");
 });
 
-// PhRF1vph3lq86VFj
-// book-hub
+app.get("/books", async (req, res) => {
+  try {
+    const db = await run();
+    const booksCollection = db.collection("books");
+
+    const email = req.query.email;
+    let query = {};
+    if (email) {
+      query = { authorEmail: email };
+    }
+
+    const result = await booksCollection.find(query).sort({ createdAt: -1 }).toArray();
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: error.message });
+  }
+});
+
+app.get("/books/:id", async (req, res) => {
+  try {
+    const db = await run();
+    const booksCollection = db.collection("books");
+    const id = req.params.id;
+    const query = { _id: new ObjectId(id) };
+    const result = await booksCollection.findOne(query);
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: error.message });
+  }
+});
+
+app.post("/books", async (req, res) => {
+  try {
+    const db = await run();
+    const booksCollection = db.collection("books");
+    const data = req.body;
+    data.createdAt = new Date();
+    const result = await booksCollection.insertOne(data);
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: error.message });
+  }
+});
+
+app.delete("/books/:id", async (req, res) => {
+  try {
+    const db = await run();
+    const booksCollection = db.collection("books");
+    const id = req.params.id;
+    const query = { _id: new ObjectId(id) };
+    const result = await booksCollection.deleteOne(query);
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: error.message });
+  }
+});
+
+app.patch("/books/:id", async (req, res) => {
+  try {
+    const db = await run();
+    const booksCollection = db.collection("books");
+    const id = req.params.id;
+    const updatedData = req.body;
+    const filter = { _id: new ObjectId(id) };
+    const updateDoc = { $set: updatedData };
+    const result = await booksCollection.updateOne(filter, updateDoc);
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: error.message });
+  }
+});
+
+if (process.env.NODE_ENV !== "production") {
+  app.listen(port, () => {
+    console.log(`Server is running on port ${port}`);
+  });
+}
+
+module.exports = app;
